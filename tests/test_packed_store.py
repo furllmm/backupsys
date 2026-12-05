@@ -155,6 +155,27 @@ class TestSequentialReadAndPrefetch(TempDirMixin, unittest.TestCase):
         results = dict(store.read_many_sequential(list(reversed(hashes))))
         self.assertEqual(results, expected)
 
+    def test_close_closes_read_handles_opened_by_worker_threads(self):
+        store = self.make_store(self.tmp / "repo", use_compression=False)
+        data = b"worker thread read handle"
+        chunk_hash = _sha256(data)
+        store.put_chunk(chunk_hash, data)
+        opened_handles = []
+
+        def read_from_worker():
+            self.assertEqual(store.get_chunk(chunk_hash), data)
+            opened_handles.append(store._local.data_fh)
+
+        worker = threading.Thread(target=read_from_worker)
+        worker.start()
+        worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(opened_handles), 1)
+        self.assertFalse(opened_handles[0].closed)
+
+        store.close()
+        self.assertTrue(opened_handles[0].closed)
+
     def test_prefetch_populates_cache_before_get_chunk(self):
         store = self.make_store(self.tmp / "repo", use_compression=False)
         hashes = []

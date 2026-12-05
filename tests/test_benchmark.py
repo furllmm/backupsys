@@ -38,7 +38,6 @@ class TestBenchmark(unittest.TestCase):
             source = root / "source"
             restored = root / "restored"
             source.mkdir()
-            source.mkdir()
             (source / "data.bin").write_bytes(b"original")
             restored_path = restored / _sanitize_logical_path(f"{source}/data.bin")
             restored_path.parent.mkdir(parents=True)

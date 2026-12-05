@@ -108,10 +108,11 @@ packed without compression, and classic without compression), use:
 
 The source directory is only read. Each configuration creates a temporary,
 fresh repository and restore target, then verifies relative paths, sizes, and
-SHA-256 hashes before emitting JSON. The matrix checks that file count and
-logical byte count stay constant across runs. It reports actual repository
-bytes, stored-object count, backup/restore duration and throughput, plus the
-profile classification distribution. Classic is intentionally measured without
+SHA-256 hashes before emitting JSON. The matrix checks that the source file
+manifest (relative paths, sizes, timestamps, and file identity) remains stable
+between runs. It reports actual repository bytes, stored-object count,
+backup/restore duration and throughput, plus the profile classification
+distribution. Classic is intentionally measured without
 compression because it does not expose the packed engine's compression switch.
 If the optional compression dependency is unavailable, the packed run may also
 report compression as disabled; inspect each result's `compression_enabled`

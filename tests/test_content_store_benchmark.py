@@ -81,9 +81,15 @@ class ContentStoreBenchmarkTests(unittest.TestCase):
             source.mkdir()
             data = source / "data.txt"
             data.write_text("before", encoding="utf-8")
+            original_stat = data.stat()
 
             def mutate_source(*args, **kwargs):
                 data.write_text("changed after benchmark started", encoding="utf-8")
+                # Simulate a tool that preserves the visible modification time.
+                os.utime(
+                    data,
+                    ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns),
+                )
                 return {}
 
             with patch(

@@ -175,6 +175,10 @@ class PackedChunkStore:
 
         self._write_lock = threading.Lock()
         self._local = threading.local()
+        # Track read handles across threads so close() can release handles
+        # opened by restore/prefetch workers as well as the calling thread.
+        self._read_handles: set[BinaryIO] = set()
+        self._read_handles_lock = threading.Lock()
         self._cache = _LRUByteCache(cache_bytes)
         self._meta_cache: Dict[str, ChunkLocation] = {}
         self._meta_cache_lock = threading.Lock()
@@ -223,9 +227,11 @@ class PackedChunkStore:
 
     def _data_file_for_read(self) -> BinaryIO:
         fh = getattr(self._local, "data_fh", None)
-        if fh is None:
+        if fh is None or fh.closed:
             fh = open(self.data_path, "rb")
             self._local.data_fh = fh
+            with self._read_handles_lock:
+                self._read_handles.add(fh)
         return fh
 
     def _writer(self) -> BinaryIO:
@@ -660,7 +666,10 @@ class PackedChunkStore:
             # they open a fresh handle -- documented limitation, mitigated
             # by compact() being an infrequent maintenance operation.
             if hasattr(self._local, "data_fh"):
-                self._local.data_fh.close()
+                current_fh = self._local.data_fh
+                current_fh.close()
+                with self._read_handles_lock:
+                    self._read_handles.discard(current_fh)
                 del self._local.data_fh
 
             bytes_after = self.data_path.stat().st_size
@@ -711,9 +720,16 @@ class PackedChunkStore:
             if self._write_fh is not None:
                 self._write_fh.close()
                 self._write_fh = None
-        data_fh = getattr(self._local, "data_fh", None)
-        if data_fh is not None:
-            data_fh.close()
+        # Read handles are thread-local for independent seek positions,
+        # but their lifetime belongs to the store. Close every registered
+        # handle, including ones opened by worker threads.
+        with self._read_handles_lock:
+            read_handles = list(self._read_handles)
+            self._read_handles.clear()
+        for data_fh in read_handles:
+            if not data_fh.closed:
+                data_fh.close()
+        if hasattr(self._local, "data_fh"):
             del self._local.data_fh
         index_conn = getattr(self._local, "index_conn", None)
         if index_conn is not None:

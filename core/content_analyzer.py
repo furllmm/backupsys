@@ -189,7 +189,12 @@ def analyze_file(path: str | Path, sample_size: int = DEFAULT_SAMPLE_SIZE) -> Co
     if sample_size <= 0:
         raise ValueError("sample_size must be positive")
     file_path = Path(path)
-    with file_path.open("rb") as stream:
+    try:
+        stream = file_path.open("rb")
+    except IsADirectoryError as exc:
+        raise ValueError("not a regular file: " + str(file_path)) from exc
+
+    with stream:
         file_stat = os.fstat(stream.fileno())
         if not stat_module.S_ISREG(file_stat.st_mode):
             raise ValueError("not a regular file: " + str(file_path))

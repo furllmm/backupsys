@@ -7,10 +7,34 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import sys
 from typing import Sequence
 
 from tools.content_store_benchmark import run_content_store_benchmark
+
+
+def _source_manifest(source_root: str | Path) -> tuple[tuple[str, int, int], ...]:
+    """Capture path, size, and mtime for every regular file in the source tree."""
+    source = Path(source_root).expanduser().resolve()
+    if not source.is_dir():
+        raise ValueError(f"source must be an existing directory: {source}")
+    entries = sorted(source.rglob("*"))
+    symlinks = [path for path in entries if path.is_symlink()]
+    if symlinks:
+        examples = ", ".join(str(path.relative_to(source)) for path in symlinks[:5])
+        raise ValueError(f"source directory contains symbolic links: {examples}")
+    files = [path for path in entries if path.is_file()]
+    if not files:
+        raise ValueError(f"source directory contains no files: {source}")
+    return tuple(
+        (
+            path.relative_to(source).as_posix(),
+            path.stat().st_size,
+            path.stat().st_mtime_ns,
+        )
+        for path in files
+    )
 
 
 def run_content_store_matrix(
@@ -21,14 +45,13 @@ def run_content_store_matrix(
     sample_size: int = 64 * 1024,
 ) -> dict:
     """Compare packed with compression on/off and classic without compression."""
+    source_manifest = _source_manifest(source_root)
     configurations = (
         {"engine": "packed", "compression_requested": True},
         {"engine": "packed", "compression_requested": False},
         {"engine": "classic", "compression_requested": False},
     )
     results = []
-    expected_logical_bytes = None
-    expected_file_count = None
 
     for config in configurations:
         report = run_content_store_benchmark(
@@ -39,18 +62,11 @@ def run_content_store_matrix(
             whole_file_threshold=whole_file_threshold,
             sample_size=sample_size,
         )
-        summary = report["summary"]
-        if expected_logical_bytes is None:
-            expected_logical_bytes = summary["logical_bytes"]
-            expected_file_count = summary["file_count"]
-        elif (
-            summary["logical_bytes"] != expected_logical_bytes
-            or summary["file_count"] != expected_file_count
-        ):
+        if _source_manifest(source_root) != source_manifest:
             raise RuntimeError(
                 "source dataset changed during matrix run; results are not comparable"
             )
-
+        summary = report["summary"]
         results.append({
             "configuration": config,
             "compression_enabled": report["compression_enabled"],
@@ -64,8 +80,8 @@ def run_content_store_matrix(
         "benchmark": "real-backupsys-content-matrix",
         "source": report["source"],
         "dataset": {
-            "file_count": expected_file_count,
-            "logical_bytes": expected_logical_bytes,
+            "file_count": report["summary"]["file_count"],
+            "logical_bytes": report["summary"]["logical_bytes"],
         },
         "results": results,
         "notes": [

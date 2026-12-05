@@ -14,7 +14,7 @@ from typing import Sequence
 from tools.content_store_benchmark import run_content_store_benchmark
 
 
-def _source_manifest(source_root: str | Path) -> tuple[tuple[str, int, int], ...]:
+def _source_manifest(source_root: str | Path) -> tuple[tuple[str, int, int, int, int, int], ...]:
     """Capture stable file metadata to detect changes between benchmark runs."""
     source = Path(source_root).expanduser().resolve()
     if not source.is_dir():

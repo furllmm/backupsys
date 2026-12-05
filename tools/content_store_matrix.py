@@ -38,7 +38,7 @@ def _source_manifest(source_root: str | Path) -> tuple[tuple[str, int, int], ...
 
 
 def run_content_store_matrix(
-    source_root: str,
+    source_root: str | Path,
     *,
     chunk_size: int = 4 * 1024 * 1024,
     whole_file_threshold: int = 64 * 1024 * 1024,

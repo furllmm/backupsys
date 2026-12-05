@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.content_corpus import generate_corpus
@@ -73,6 +74,24 @@ class ContentStoreBenchmarkTests(unittest.TestCase):
         ))
         self.assertFalse(report["results"][1]["compression_enabled"])
         self.assertFalse(report["results"][2]["compression_enabled"])
+
+    def test_matrix_rejects_source_changes_between_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source"
+            source.mkdir()
+            data = source / "data.txt"
+            data.write_text("before", encoding="utf-8")
+
+            def mutate_source(*args, **kwargs):
+                data.write_text("changed after benchmark started", encoding="utf-8")
+                return {}
+
+            with patch(
+                "tools.content_store_matrix.run_content_store_benchmark",
+                side_effect=mutate_source,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "source dataset changed"):
+                    run_content_store_matrix(str(source))
 
     def test_classic_engine_backup_restore_benchmark(self):
         with tempfile.TemporaryDirectory() as directory:

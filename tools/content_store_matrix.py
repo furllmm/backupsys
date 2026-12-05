@@ -15,7 +15,7 @@ from tools.content_store_benchmark import run_content_store_benchmark
 
 
 def _source_manifest(source_root: str | Path) -> tuple[tuple[str, int, int], ...]:
-    """Capture path, size, and mtime for every regular file in the source tree."""
+    """Capture stable file metadata to detect changes between benchmark runs."""
     source = Path(source_root).expanduser().resolve()
     if not source.is_dir():
         raise ValueError(f"source must be an existing directory: {source}")
@@ -27,14 +27,18 @@ def _source_manifest(source_root: str | Path) -> tuple[tuple[str, int, int], ...
     files = [path for path in entries if path.is_file()]
     if not files:
         raise ValueError(f"source directory contains no files: {source}")
-    return tuple(
-        (
+    manifest = []
+    for path in files:
+        stat = path.stat()
+        manifest.append((
             path.relative_to(source).as_posix(),
-            path.stat().st_size,
-            path.stat().st_mtime_ns,
-        )
-        for path in files
-    )
+            stat.st_size,
+            stat.st_mtime_ns,
+            stat.st_ctime_ns,
+            stat.st_dev,
+            stat.st_ino,
+        ))
+    return tuple(manifest)
 
 
 def run_content_store_matrix(
